@@ -63,6 +63,15 @@ interface Stats {
   avg_time_on_site: number;
 }
 
+interface MatomoError {
+  result: "error";
+  message: string;
+}
+
+const isMatomoError = (
+  body: Record<string, Stats> | MatomoError
+): body is MatomoError => body.result === "error";
+
 try {
   const waiToken = Deno.env.get("WAI_TOKEN");
   const waiSiteId = Deno.env.get("WAI_SITE_ID");
@@ -81,7 +90,18 @@ try {
     `https://webanalytics.italia.it/matomo/index.php?${params.toString()}`
   );
 
-  const data: Record<string, Stats> = await res.json();
+  if (!res.ok) {
+    throw new Error(`Matomo API request failed: HTTP ${res.status}`);
+  }
+
+  const body: Record<string, Stats> | MatomoError = await res.json();
+
+  // Matomo reports API errors in the body, also with a 200 status
+  if (isMatomoError(body)) {
+    throw new Error(`Matomo API error: ${body.message}`);
+  }
+
+  const data = body;
 
   await Deno.writeTextFile("data.json", JSON.stringify(data));
 
